@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+import os
 from shared.init_db import init_db
 from modules.auth.router import router as auth_router
 from modules.negocio.router import router as negocio_router
@@ -10,6 +12,10 @@ app = FastAPI(
     title="Plataforma de personalización de poleras",
     version="1.0.0",
 )
+
+# Asegurar directorios estáticos para subida de imágenes de usuarios
+os.makedirs("/app/static/custom_designs", exist_ok=True)
+app.mount("/static", StaticFiles(directory="/app/static"), name="static")
 
 # Configurar middleware de CORS
 app.add_middleware(
@@ -31,10 +37,32 @@ def on_startup():
     # Inicializar esquemas y tablas
     init_db()
     
-    # Sincronizar catálogo con Elasticsearch
     from shared.database import SessionLocal
-    from modules.catalog.service import sync_catalog_to_es
     db = SessionLocal()
+    
+    # Crear usuario invitado por defecto si no existe
+    try:
+        from modules.auth.models import User
+        import uuid
+        guest_id = uuid.UUID("00000000-0000-0000-0000-000000000000")
+        guest_user = db.query(User).filter(User.id == guest_id).first()
+        if not guest_user:
+            guest_user = User(
+                id=guest_id,
+                email="guest@poleras.bo",
+                password_hash=None,
+                full_name="Cliente Invitado",
+                role="cliente",
+                is_active=True
+            )
+            db.add(guest_user)
+            db.commit()
+            print("Usuario invitado creado exitosamente.")
+    except Exception as e:
+        print(f"Error al crear usuario invitado: {e}")
+    
+    # Sincronizar catálogo con Elasticsearch
+    from modules.catalog.service import sync_catalog_to_es
     try:
         sync_catalog_to_es(db)
     finally:
