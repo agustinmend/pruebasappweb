@@ -13,4 +13,4 @@ else:
     print('Superusuario ya existe.')
 "
 
-exec "\$@"
+exec "$@"
